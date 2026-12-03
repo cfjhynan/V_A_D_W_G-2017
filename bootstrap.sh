@@ -22,5 +22,3 @@ then
 fi
 
 echo -e "[Targets]\n\n10.0.0.5\n10.0.0.6\n10.0.0.7\n" >> /etc/ansible/hosts
-
-####################

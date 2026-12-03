@@ -259,5 +259,3 @@
   delegate_to: 10.0.0.7
   tags:
     - Run_getip_test_Con
-
-####################

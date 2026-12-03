@@ -1,55 +1,70 @@
-# V_A_D_W_G
+# V_A_D_W_G-2017
 
-A local IAC construct allowing for various development and test scenarios to take place.  
-Included for enjoyment is a Go app demonstrating load balancing via Weave and how outrageously small a microservice could be made.
+**Vagrant · Ansible · Docker · Weave · Go**
+
+A local Infrastructure-as-Code (IaC) environment for running multi-host development and test scenarios on a single machine. Included is a lightweight Go microservice demonstrating cross-host DNS load balancing via Weave Net—and just how small a containerized microservice can be made.
+
+## Cluster Overview
+
+| VM | Private IP | Role |
+| :--- | :--- | :--- |
+| `ACM` | `10.0.0.4` | Ansible Control Machine (bootstraps Ansible and runs the site playbook) |
+| `Target1` | `10.0.0.5` | Build host, local Docker registry (`:5000`), and runs 3 `getip` containers |
+| `Target2` | `10.0.0.6` | Application host running 3 `getip` containers |
+| `Target3` | `10.0.0.7` | Test host running the load-balancer verification container (`handy_testy`) |
 
 ## Prerequisites
 
-Vagrant, Vagrant-Cachier plugin, VirtualBox, and VirtualBox Extension Pack installs.
-
-https://www.vagrantup.com/downloads.html  
-https://www.virtualbox.org/wiki/Downloads
+- [Vagrant](https://www.vagrantup.com/downloads.html)
+- [Vagrant-Cachier plugin](https://github.com/fgrehm/vagrant-cachier)
+- [VirtualBox](https://www.virtualbox.org/wiki/Downloads) and the VirtualBox Extension Pack
 
 ## Usage
 
-Run the following from repo root -
+From the repository root, run:
 
-`vagrant up`
-
-Highly recommend viewing the Vagrant site for more information.
-
-## Description
-
-Briefly -
-
-<b>1</b>. Spins up 4 Ubuntu VM's - an ACM and 3 target VM's, the first target being used for builds, the second for the environment proper, and the third for test scenarios.  
-<b>2</b>. Installs Ansible for the ACM.  
-<b>3</b>. Runs an ACM site playbook for all targets named: Target1, Target2 and Target3.  
-<b>4</b>. Installs a Docker engine and any fixes for all targets.  
-<b>5</b>. Makes a private local Docker image registry so we can push/pull/store our dev/test images (Target 1).  
-<b>6</b>. Installs and launches a Weave net to provide for container network orchestration/SDN capability upon all targets.  
-<b>7</b>. Pulls the Go source (a clone and a checkout) and compiles to v1.7 starting at the chain source bootstrap v1.4 - allows for easy creation of static Go binaries (Target1).  
-<b>8</b>. Sets up the Go workspace and retrieves dependencies - namely the gorilla (Target1).  
-<b>9</b>. Moves our Go app source to the Go workspace (Target1).  
-<b>10</b>. Makes a compact static Go binary (a REST based service - Target1).  
-<b>11</b>. Sets up the directory and file structure needed for the creation of Docker images (Target1).  
-<b>12</b>. Creates an empty Docker base image and bakes in our recently made static Go binary (Target1).  
-<b>13</b>. Tags and pushes the newly created REST service Docker image to the local Docker registry.  
-<b>14</b>. Runs our REST service containers upon Target1 and Target2 via the registry - 3 per VM.  
-<b>15</b>. Performs tests starting with the output to log files of the status of Weave upon all targets.  
-<b>16</b>. Pulls a base Ubuntu Docker image from the online hub and bakes in our test script.  
-<b>17</b>. Tags and pushes the Docker image to be used for test purposes to the local Docker registry.  
-<b>18</b>. Runs the test container via the registry addition and hits the test script within the container to output the results to a log file (Target3).
-
-## Tests -
-
-<b>1</b>. The status of Weave may be viewed upon all targets via log -
-
-`/var/log/weave_status.log`
-
-Example output (Target1) -
-
+```bash
+vagrant up
 ```
+
+Refer to the [Vagrant documentation](https://www.vagrantup.com/docs/) for additional CLI commands and lifecycle options.
+
+## How It Works
+
+Running `vagrant up` executes the following automated workflow:
+
+1. Spins up 4 Ubuntu 16.04 VMs: an Ansible Control Machine (`ACM`) and 3 target nodes (`Target1`, `Target2`, and `Target3`).
+2. Installs and configures Ansible on `ACM`.
+3. Executes the Ansible site playbook (`playbooks/site.yml`) against `Target1`, `Target2`, and `Target3`.
+4. Installs the Docker engine and applies registry configuration fixes across the targets.
+5. Launches a private local Docker image registry on `Target1` (`10.0.0.5:5000`) for storing dev/test images.
+6. Installs and launches **Weave Net** (`10.10.0.0/24`) across all targets to provide software-defined container networking and DNS service discovery.
+7. Clones the Go source repository on `Target1` and compiles Go `v1.7` by bootstrapping from `v1.4`, enabling clean builds of static Go binaries.
+8. Sets up the Go workspace on `Target1` and fetches dependencies (`github.com/gorilla/mux`).
+9. Copies the `getip` Go application source into the Go workspace on `Target1`.
+10. Compiles `getip` into a compact, statically linked binary (`CGO_ENABLED=0`) serving a REST endpoint (`/getip`) that returns the container's Weave IP.
+11. Prepares the Docker build context on `Target1`.
+12. Imports an empty Docker base image (`denada`) and packages the static `getip` binary into it.
+13. Tags and pushes the `getip` image to the local Docker registry.
+14. Pulls and runs 6 `getip` containers from the local registry (3 on `Target1`, 3 on `Target2`), all registered under `loadbalance.weave.local`.
+15. Records Weave Net and DNS status logs on all target nodes.
+16. Pulls `ubuntu:16.04` on `Target1` and builds a test image containing `curl` and the load-balancing test script (`lb_test.sh`).
+17. Tags and pushes the `getip_test` image to the local Docker registry.
+18. Pulls and starts the test container (`handy_testy`) on `Target3` and runs `lb_test.sh` to verify load balancing across the cluster.
+
+## Verification & Tests
+
+### 1. Weave Net Status
+
+Weave Net and DNS status logs are written on each target node to:
+
+```text
+/var/log/weave_status.log
+```
+
+Example output (`Target1`):
+
+```text
         Version: 2.0.5 (up to date; next check at 2017/10/29 22:41:26)
 
         Service: router
@@ -87,17 +102,17 @@ loadbalance  10.10.0.193     395daf3c5183 fa:ad:1e:1b:86:c2
 loadbalance  10.10.0.194     c8f7ddf8caad fa:ad:1e:1b:86:c2
 ```
 
-<b>2</b>. Test script output to show the status of load balancing may be found here (Target3) -
+### 2. Load-Balancing Test Output
 
-`/var/log/lb_test.log`
+On `Target3`, attach to the running test container:
 
-Attach yourself -
-
-`docker exec -ti handy_testy /bin/bash`
-
-Typical output to show that load balancing is working fine would be similar to -
-
+```bash
+docker exec -ti handy_testy /bin/bash
 ```
+
+Then inspect `/var/log/lb_test.log`. Typical output confirming round-robin DNS load balancing across all 6 containers on `Target1` and `Target2`:
+
+```text
 10.10.0.194
 
 10.10.0.3
@@ -139,7 +154,8 @@ Typical output to show that load balancing is working fine would be similar to -
 10.10.0.3
 ```
 
-## Notes -
+## Notes
 
-:small_orange_diamond: Subsequent spinning up of the environment following the initial build out is much speedier due to local caching.  
-:small_orange_diamond: The Vagrant-Cachier plugin does not appear to be maintained, some buginess may develop as time progresses.
+> [!NOTE]
+> - Subsequent `vagrant up` runs are significantly faster after the initial build due to local apt package caching.
+> - The `vagrant-cachier` plugin is no longer actively maintained, so minor quirks may occasionally appear.
